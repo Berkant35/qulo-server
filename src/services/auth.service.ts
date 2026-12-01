@@ -222,9 +222,11 @@ export class AuthService {
         .eq("token_hash", tokenHash);
     }
 
+    // Cihaz token'i da duser: ayni telefonda baska hesap acilirsa bu hesabin bildirimleri ona gitmesin.
+    // Kolon tek token tutar (son cihaz); diger cihaz bir sonraki acilista yeniden yazar.
     await supabase
       .from("users")
-      .update({ is_online: false })
+      .update({ is_online: false, push_token: null })
       .eq("id", userId);
   }
 

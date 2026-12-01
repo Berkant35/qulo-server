@@ -7,7 +7,7 @@ import { createFakeSupabase } from '../helpers/fake-supabase.js';
  */
 async function setup(opts: { user?: Record<string, unknown>; sendFails?: boolean; appeals?: Record<string, unknown>[] } = {}) {
   const fake = createFakeSupabase({
-    users: [opts.user ?? { id: '11111111-1111-4111-8111-111111111111', email: 'a@b.co', name: 'Ali', locale: 'tr', is_deleted: false, is_banned: false }],
+    users: [opts.user ?? { id: '11111111-1111-4111-8111-111111111111', email: 'a@b.co', name: 'Ali', locale: 'tr', is_deleted: false, is_banned: false, push_token: 'cihaz-token-aaaaaaaaaaaaaaaaaaaa' }],
     matches: [
       { id: 'm1', user1_id: '11111111-1111-4111-8111-111111111111', user2_id: 'u2', is_active: true },
       { id: 'm2', user1_id: 'u3', user2_id: '11111111-1111-4111-8111-111111111111', is_active: true },
@@ -33,7 +33,7 @@ describe('banService.banUser', () => {
     await mod.banService.banUser('11111111-1111-4111-8111-111111111111', 'sexual_content', 'photo_moderation: x');
 
     const u = fake.table('users')[0];
-    expect(u).toMatchObject({ is_banned: true, ban_reason: 'photo_moderation: x' });
+    expect(u).toMatchObject({ is_banned: true, ban_reason: 'photo_moderation: x', push_token: null });
     expect(u.banned_at).toBeTruthy();
     expect(fake.table('matches').map((m) => m.is_active)).toEqual([false, false, true]);
 

@@ -57,7 +57,8 @@ class BanService {
     if (!UUID_DESENI.test(userId)) throw new Error("ban: gecersiz userId");
     const { data, error: banError } = await supabase
       .from("users")
-      .update({ is_banned: true, banned_at: new Date().toISOString(), ban_reason: reasonText })
+      // Banli hesap cihaz token'ini tutmasin; ban bildirimi e-postayla gider. Unban sonrasi mobil yeniden yazar.
+      .update({ is_banned: true, banned_at: new Date().toISOString(), ban_reason: reasonText, push_token: null })
       .eq("id", userId)
       .eq("is_banned", false)
       .select("id");

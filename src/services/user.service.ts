@@ -295,7 +295,20 @@ export class UserService {
     return { city_id: city.id, city: city.name, country: city.country, location_source: "city" as const };
   }
 
+  /**
+   * Tek cihaz, tek sahip: FCM token'i cihaza aittir. Ayni telefonda A cikip B girince A'nin satirinda
+   * token kalirsa A'nin bildirimleri B'ye gider (2026-12-01: canlida 4 token 9 hesapta ortakti).
+   * Once ayni token baska hesaplardan dusurulur, sonra bu hesaba yazilir. Temizlik basarisizsa
+   * yazilmaz (sizinti kalmasin); mobil bir sonraki acilista tekrar dener.
+   */
   async updatePushToken(userId: string, pushToken: string) {
+    const { error: clearError } = await supabase
+      .from("users")
+      .update({ push_token: null })
+      .eq("push_token", pushToken)
+      .neq("id", userId);
+    if (clearError) throw Errors.SERVER_ERROR();
+
     const { error } = await supabase
       .from("users")
       .update({ push_token: pushToken })
@@ -372,7 +385,8 @@ export class UserService {
 
     const { error } = await supabase
       .from("users")
-      .update({ is_deleted: true, is_online: false })
+      // Silinen hesap cihaz token'ini tutmasin (ayni cihazda acilan yeni hesaba sizinti).
+      .update({ is_deleted: true, is_online: false, push_token: null })
       .eq("id", userId);
 
     if (error) throw Errors.SERVER_ERROR();

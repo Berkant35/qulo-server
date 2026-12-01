@@ -624,6 +624,18 @@ describe('logout', () => {
     expect(fake.table('users')[0].is_online).toBe(false);
   });
 
+  it('cihaz push token\'ını da düşürür; başka hesabın push token\'ına dokunmaz (aynı telefonda hesap değişimi sızıntısı)', async () => {
+    const { fake, authService } = await setup({
+      users: [
+        { id: UID, is_online: true, push_token: 'cihaz-token-aaaaaaaaaaaaaaaaaaaa' },
+        { id: UID2, is_online: true, push_token: 'diger-cihaz-bbbbbbbbbbbbbbbbbbbb' },
+      ],
+    });
+    await authService.logout(UID);
+    expect(fake.table('users')[0]).toMatchObject({ is_online: false, push_token: null });
+    expect(fake.table('users')[1]).toMatchObject({ is_online: true, push_token: 'diger-cihaz-bbbbbbbbbbbbbbbbbbbb' });
+  });
+
   it('başka kullanıcının token\'ını silmez', async () => {
     const { fake, authService } = await setup({
       users: [{ id: UID, is_online: true }],
