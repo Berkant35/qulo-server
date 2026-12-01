@@ -13,6 +13,10 @@
   const stats = campaign.campaign_stats?.[0] || campaign.campaign_stats || {};
   const targeted = stats.total_targeted || 0;
   const sent = stats.total_sent || 0;
+  // total_sent = inbox satiri yazilan; total_delivered = FCM'e gercekten giden. Fark: token yok,
+  // kategori kapali ya da FCM hatasi (sebep kirilimi push_log/sunucu loglarinda).
+  const delivered = stats.total_delivered || 0;
+  const notPushed = Math.max(0, sent - delivered);
   const opened = stats.total_opened || 0;
   const clicked = stats.total_clicked || 0;
   const openRate = sent > 0 ? ((opened / sent) * 100).toFixed(1) : '0.0';
@@ -20,14 +24,22 @@
 %>
 
 <!-- Stats Cards -->
-<div class="stats-grid" style="grid-template-columns: repeat(4, 1fr);">
+<div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));">
   <div class="stat-card">
     <div class="value"><%= targeted %></div>
     <div class="label">Targeted</div>
   </div>
   <div class="stat-card">
     <div class="value"><%= sent %></div>
-    <div class="label">Sent</div>
+    <div class="label">Sent (inbox)</div>
+  </div>
+  <div class="stat-card">
+    <div class="value" style="color: #16a34a;"><%= delivered %></div>
+    <div class="label">Delivered (FCM)</div>
+  </div>
+  <div class="stat-card">
+    <div class="value" style="color: #dc2626;"><%= notPushed %></div>
+    <div class="label">Push gitmedi (token yok / kapalı / hata)</div>
   </div>
   <div class="stat-card">
     <div class="value" style="color: #2563eb;"><%= opened %></div>

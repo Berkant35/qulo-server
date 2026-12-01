@@ -19,6 +19,7 @@ const render = (locals: Record<string, unknown>) =>
   ejs.renderFile(VIEW, {
     user: USER, details: null, questions: [], swipeCount: 0, error: null,
     session: { adminId: 'adm1', adminRole: 'SUPER_ADMIN', adminEmail: 'a@qulo.test' }, csrfToken: 'tok',
+    pushTokenInfo: { present: false, length: 0 }, notifFlash: null, notifNonce: 'nonce',
     userMatches: [], matchesTotal: 0, matchesError: false,
     matchesPagination: buildPagination({ basePath: `/admin/users/${USER.id}`, page: 1, totalPages: 0, pageParam: 'matchesPage' }),
     ...locals,

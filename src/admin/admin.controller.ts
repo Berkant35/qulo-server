@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { randomUUID } from "node:crypto";
 import { SUPPORTED_LOCALES, type SupportedLocale } from "../constants/locales.js";
 import { adminService, pushTemplateAdminService } from "./admin.service.js";
 import { emailService } from "../services/email.service.js";
@@ -11,7 +12,9 @@ import { isUuid } from "../utils/validation.js";
 import { buildPagination, type QueryParams } from "./utils/pagination.js";
 import { rewardsQueueService } from "../services/rewards-queue.service.js";
 import { MAX_PROFILE_PHOTOS } from "../constants/photos.js";
-import { flashMessage } from "./admin-form.js";
+import { flashMessage, uuidParam } from "./admin-form.js";
+import { runOnce } from "./submit-once.js";
+import { notifFlash, type NotifResultCode } from "./push-send-feedback.js";
 import {
   pushTemplateParamsSchema,
   pushTemplateQuerySchema,
@@ -111,10 +114,15 @@ class AdminController {
         params: preservedParams,
         pageParam: "matchesPage",
       });
+      // Token degeri sayfaya hic gitmez: panelde yalniz var/yok + uzunluk (2.2.1).
+      const { push_token: pushToken, ...safeUser } = user;
       res.render("user-detail", {
-        user, details, questions, swipeCount,
+        user: safeUser, details, questions, swipeCount,
+        pushTokenInfo: { present: !!pushToken, length: typeof pushToken === "string" ? pushToken.length : 0 },
         userMatches, matchesTotal, matchesError, matchesPagination,
         error: flashMessage(USER_ACTION_ERRORS, req.query.error),
+        notifFlash: notifFlash(req.query.notif_result),
+        notifNonce: randomUUID(),
         session: req.session, csrfToken: req.session.csrfToken,
       });
     } catch (err) {
@@ -269,32 +277,35 @@ class AdminController {
 
   // ── Send notification to specific user ──────────────────────────
   async sendNotification(req: Request, res: Response) {
-    const userId = req.params.id as string;
-    const { push_title, push_body, image_url, action_url, action_label } = req.body;
+    const userId = uuidParam(req.params.id);
+    if (!userId) return res.redirect("/admin/users");
+    const back = (code: NotifResultCode) => res.redirect(`/admin/users/${userId}?notif_result=${code}`);
+    const { push_title, push_body, image_url, action_url, action_label, submit_nonce } = req.body;
 
-    if (!push_title || !push_body) {
-      return res.redirect(`/admin/users/${userId}?notif_error=Title and body are required`);
-    }
+    // urlencoded tekrar eden alani diziye cevirir; yalniz dolu string kabul.
+    if (typeof push_title !== "string" || typeof push_body !== "string" || !push_title || !push_body) return back("missing_fields");
+    // Cift gonderim kilidi: ayni form render'i (nonce) ikinci kez inbox satiri/FCM uretmez.
+    if (!isUuid(submit_nonce)) return back("stale_form");
 
     try {
-      const sent = await NotificationService.sendPush(
-        userId,
-        'campaign',
-        { body: push_body },
-        undefined,
-        {
-          title: push_title,
-          imageUrl: image_url || undefined,
-          actionUrl: action_url || undefined,
-          actionLabel: action_label || undefined,
-        },
+      const result = await runOnce(`send-notification:${req.session.adminId}:${userId}:${submit_nonce}`, () =>
+        NotificationService.sendPushDetailed(
+          userId,
+          'campaign',
+          { body: push_body },
+          undefined,
+          {
+            title: push_title,
+            imageUrl: image_url || undefined,
+            actionUrl: action_url || undefined,
+            actionLabel: action_label || undefined,
+          },
+        ),
       );
-
-      const status = sent ? 'sent' : 'saved_no_push';
-      res.redirect(`/admin/users/${userId}?notif_success=${status}`);
-    } catch (err: any) {
-      console.error(`[Admin] Send notification to ${userId} failed:`, err.message);
-      res.redirect(`/admin/users/${userId}?notif_error=${encodeURIComponent(err.message)}`);
+      back(result.sent ? "sent" : result.reason ?? "error");
+    } catch (err: unknown) {
+      console.error(`[Admin] Send notification to ${userId} failed:`, err instanceof Error ? err.message : err);
+      back("error");
     }
   }
 
@@ -614,12 +625,11 @@ class AdminController {
       const tokenInfo = {
         hasToken: !!user.push_token,
         tokenLength: user.push_token?.length ?? 0,
-        tokenPrefix: user.push_token?.substring(0, 20) ?? null,
         locale: user.locale,
       };
 
       // Try sending a test push
-      const sent = await NotificationService.sendPush(
+      const result = await NotificationService.sendPushDetailed(
         userId,
         'campaign',
         { body: 'Bu bir test bildirimidir / This is a test notification' },
@@ -631,12 +641,11 @@ class AdminController {
       );
 
       res.json({
-        success: sent,
+        success: result.sent,
+        reason: result.reason,
         user: { id: user.id, email: user.email, name: user.name },
         token: tokenInfo,
-        message: sent
-          ? 'Push sent successfully — check device'
-          : 'Push failed — check server logs for [NotificationService] errors',
+        message: notifFlash(result.sent ? 'sent' : result.reason)?.text ?? 'Push failed — check server logs',
       });
     } catch (err: any) {
       res.status(500).json({

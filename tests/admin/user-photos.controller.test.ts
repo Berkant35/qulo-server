@@ -160,6 +160,7 @@ describe('user-detail görünümü — fotoğraf kaldırma kontrolleri', () => {
     details: null, questions: [], swipeCount: 0, error: null, session: SESSION, csrfToken: 'tok',
     // Eşleşme bölümü (A2): controller her zaman geçirir; bu testte eşleşme yok.
     userMatches: [], matchesTotal: 0, matchesError: false, matchesPagination: { visible: false },
+    pushTokenInfo: { present: false, length: 0 }, notifFlash: null, notifNonce: 'nonce',
   });
 
   it('her fotoğrafta Kaldır formu + toplu seçim kutusu; csrf ve onay diyaloğu var', async () => {

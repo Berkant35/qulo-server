@@ -81,6 +81,15 @@ const NOTIFICATION_CONFIG: Record<AnyPushType, NotificationTypeConfig> = {
   ...(Object.fromEntries(LIFECYCLE_TEMPLATE_VARIANTS.map((v) => [v, { category: 'campaigns' }])) as Record<LifecycleTemplateVariant, NotificationTypeConfig>),
 };
 
+/**
+ * Tip bazli varsayilan action_url'ler (mobil sozlesme testi okur:
+ * tests/services/notification-action-url-contract.test.ts). Karar basina verilen url'ler
+ * (lifecycle kurallari, sohbet push'lari) cagri yerlerinde; test onlari kaynaktan tarar.
+ */
+export function notificationConfigActionUrls(): string[] {
+  return Object.values(NOTIFICATION_CONFIG).flatMap((c) => (c.actionUrl ? [c.actionUrl] : []));
+}
+
 /** sendPushDetailed'in gonderMEme sebebi — push_log'a yazilir, backoffice'te gorunur. */
 export type PushSkipReason =
   | 'user_not_found'
