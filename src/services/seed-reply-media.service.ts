@@ -9,6 +9,7 @@ import {
   markCancelled, markSent, deferRow, withinRateLimits, backoffVeyaBitir, aktifIsaretle,
   type QueueRow, type IslemSonucu, type SeedSatiri, type SeedBaglami,
 } from './seed-reply.service.js';
+import { ilgiButcesiVar } from './seed-reply-scan.service.js';
 
 /**
  * Seed AI: bota acilan foto/ses paylasim istegine cevap (Task 060, migration 060).
@@ -62,6 +63,16 @@ async function medyaGecistirmesiYaz(row: QueueRow, seed: SeedSatiri, paket: Seed
     await chatService.sendMessage(row.seed_user_id, row.match_id, denetim.text);
   } catch (err) {
     console.warn('[SeedReply] medya gecistirmesi gonderilemedi:', hataKodu(err));
+  }
+}
+
+/** Butce okunamazsa sessiz kal: fazladan mesaj, eksik mesajdan daha cok ele verir. */
+async function gecistirmeYazilabilir(row: QueueRow): Promise<boolean> {
+  try {
+    return await ilgiButcesiVar(row.match_id, row.seed_user_id);
+  } catch (err) {
+    console.warn('[SeedReply] medya: ilgi butcesi okunamadi, gecistirme yazilmadi:', hataKodu(err));
+    return false;
   }
 }
 
@@ -127,7 +138,8 @@ export async function respondMediaRequest(row: QueueRow): Promise<IslemSonucu> {
   await aktifIsaretle(row.seed_user_id);
   // Ret her durumda yapildi (kilitlenme acildi); paketi olmayan dilde gecistirme YAZILMAZ.
   const paket = seedPaketiKesin(seed.locale);
-  if (paket) await medyaGecistirmesiYaz(row, seed, paket);
+  // Sohbeti salmis seed (ilgi butcesi dolu) sessiz reddeder: gecistirme de bir mesajdir.
+  if (paket && (await gecistirmeYazilabilir(row))) await medyaGecistirmesiYaz(row, seed, paket);
   await markSent(row.id);
   return 'sent';
 }

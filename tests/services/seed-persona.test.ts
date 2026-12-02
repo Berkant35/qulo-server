@@ -38,7 +38,7 @@ describe('mesafeFor', () => {
     expect(mesafeFor('u-1', 'WOMAN')).toBe(mesafeFor('u-1', 'WOMAN'));
   });
 
-  it('kadin profillerde dagilim mesafeliye kayar, "sicak" azinliktir', () => {
+  it('kadin profillerde dagilim mesafeliye kayar, "sicak" YOK (2026-12-02)', () => {
     // Kullanici geri bildirimi: "turk kizi pek istekli degildir" — surekli istekli bot
     // en hizli ele veren sey.
     const hepsi = Array.from({ length: 120 }, (_, i) => mesafeFor(`u-${i}`, 'WOMAN'));
@@ -46,8 +46,9 @@ describe('mesafeFor', () => {
     // Siralama iddiasi: mesafeli en yaygin, sicak en seyrek. (Kesin oran degil — sha1
     // kovalamasinda orneklem sapmasi var; iddia dagilimin YONU.)
     expect(say('mesafeli')).toBeGreaterThan(say('olculu'));
-    expect(say('olculu')).toBeGreaterThan(say('sicak'));
-    expect(new Set(hepsi).size).toBe(3);   // uc ton da temsil edilir
+    // "sacma sapan samimi konusmalar var": TR kadin seed'de sicak ton tamamen cikti.
+    expect(say('sicak')).toBe(0);
+    expect(say('olculu')).toBeGreaterThan(0);
   });
 
   it('karta mesafe tavri olarak girer', () => {
@@ -152,14 +153,15 @@ describe('buildPersonaCard', () => {
     expect(card).not.toContain('meraklısın.');
   });
 
-  it('stile gore soru sikligi verir: kisa_kesen nadiren sorar, soru_soran yarisinda', () => {
+  it('stile gore soru sikligi verir: kisa_kesen nadiren sorar, soru_soran da cogu mesajda sormaz', () => {
     const kisaKesen = buildPersonaCard(input());
     expect(kisaKesen).toContain('nadiren soru sorarsın');
 
     const meraklı = buildPersonaCard(input({
       persona: { ...persona, style: { ...persona.style, enerji: 'soru_soran' } },
     }));
-    expect(meraklı).toContain('yaklaşık yarısında soru sorarsın');
+    expect(meraklı).toContain('mesajlarının çoğunda sormazsın');
+    expect(meraklı).not.toContain('yarısında soru sorarsın');
   });
 
   it('karsi taraf kapatiyorsa soru sormama baglamini ekler', () => {

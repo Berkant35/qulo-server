@@ -80,17 +80,27 @@ export function isBusy(persona: SeedPersona, now: Date): boolean {
   }
 }
 
+/**
+ * Taban gecikme (ms). 2026-12-02: dakikalardan SAATLERE tasindi. Canli olcum (son 7 gun):
+ * seed mesajlarinin medyan gecikmesi 4 dk, p25 1,6 dk — "hepsi hemen cevap veriyor".
+ * Gercek bir flort uygulamasi kullanicisi bildirimi saatler sonra acar.
+ */
+const SAAT = 60 * 60_000;
 const TABAN: Record<ResponderType, [number, number]> = {
-  anlik: [10_000, 2 * 60_000],
-  normal: [2 * 60_000, 20 * 60_000],
-  gec: [30 * 60_000, 3 * 60 * 60_000],
-  duzensiz: [60_000, 4 * 60 * 60_000],
+  anlik: [20 * 60_000, 1.5 * SAAT],
+  normal: [45 * 60_000, 4 * SAAT],
+  gec: [2 * SAAT, 9 * SAAT],
+  duzensiz: [25 * 60_000, 12 * SAAT],
 };
 
-const MIN_MS = 15_000;
-const MAX_MS = 6 * 60 * 60 * 1000;
+const MIN_MS = 15 * 60_000;
+const MAX_MS = 16 * SAAT;
 const HIZLI_MIN = 3_000;
 const HIZLI_MAX = 30_000;
+
+/** Tabanin ulasabilecegi en kisa ve en uzun deger (hizli mod orantisi icin). */
+const TABAN_ALT = Math.min(...Object.values(TABAN).map(([a]) => a));
+const TABAN_UST = Math.max(...Object.values(TABAN).map(([, u]) => u));
 
 export function computeReplyDelayMs(i: TimingInput): number {
   const [alt, ust] = TABAN[i.persona.responder_type];
@@ -98,15 +108,16 @@ export function computeReplyDelayMs(i: TimingInput): number {
 
   if (i.fastMode) {
     // Gercek ritmi orantili koru ama saniyelere sikistir; uyku/mesai yok sayilir.
-    const oran = (ms - TABAN.anlik[0]) / (TABAN.duzensiz[1] - TABAN.anlik[0]);
+    const oran = (ms - TABAN_ALT) / (TABAN_UST - TABAN_ALT);
     return Math.round(HIZLI_MIN + oran * (HIZLI_MAX - HIZLI_MIN));
   }
 
-  if (isBusy(i.persona, i.now)) ms *= 4;
-  if (i.msSinceLastExchange !== null) ms *= i.msSinceLastExchange < 10 * 60_000 ? 0.4 : i.msSinceLastExchange > 60 * 60_000 ? 1.5 : 1;
-  if (i.messageCount <= 5) ms *= 0.6;
-  if (i.phase >= 3) ms *= 1.8;
-  if (i.rand() < 0.12) ms *= 4;   // bilerek gecikme
+  if (isBusy(i.persona, i.now)) ms *= 1.5;
+  // Canli momentum ESKIDEN gecikmeyi 0,4'e indiriyordu ("anlik" seed'i 1 dk'ya cekiyordu);
+  // artik yalniz soguk sohbeti uzatir, hizli sohbeti kisaltmaz.
+  if (i.msSinceLastExchange !== null && i.msSinceLastExchange > SAAT) ms *= 1.3;
+  if (i.phase >= 3) ms *= 1.5;
+  if (i.rand() < 0.15) ms *= 2;   // bilerek gecikme
 
   let hedefMs = Math.round(ms);
 

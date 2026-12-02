@@ -84,6 +84,17 @@ describe('respondMediaRequest', () => {
     expect(fake.table('seed_reply_queue')[0]!.status).toBe('sent');
   });
 
+  it('ilgi butcesi doluysa ret YAPILIR ama gecistirme YAZILMAZ (sessiz ret)', async () => {
+    const seedMesajlari = Array.from({ length: 3 }, (_, i) => ({
+      id: `s${i}`, match_id: MATCH, sender_id: SEED, content: 'hmm', deleted_at: null, created_at: '2026-09-16T09:00:00Z',
+    }));
+    const { medya, fake, sendMessage, generateSeedReply } = await setup({ seed: { messages: seedMesajlari } });
+    expect(await medya.respondMediaRequest(row() as never)).toBe('sent');
+    expect(istek(fake).status).toBe('rejected');
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(generateSeedReply).not.toHaveBeenCalled();
+  });
+
   it('ret, isteyenin medya bayragini geri alir — kullanici tekrar isteyebilsin', async () => {
     const { medya, fake } = await setup();
     await medya.respondMediaRequest(row() as never);

@@ -187,12 +187,88 @@ describe('scanAndEnqueue — istek sayisi (2026-09-27: tik basina ~39 istek, gun
 
     expect(await svc.scanAndEnqueue(new Date(), () => 0.9)).toBe(3);
 
-    // Uc aday icin okuma: kapali satirlar + hizli mod — ikisi de BIR kez.
-    expect(fake.queries.filter((q) => q.op === 'select')).toEqual([
-      { table: 'seed_reply_queue', op: 'select' },
-      { table: 'app_config', op: 'select' },
-    ]);
+    // Kapali satirlar + hizli mod BIR kez. Ilgi butcesi sayimi (messages) aday basina bir
+    // kez — ama yalniz YENI tetikleyicide: acik satirli aday SQL'de, susturulmus tetikleyici
+    // (ilgi_bitti) JS'te sayimdan ONCE elenir, yani bostaki tikte tekrarlanmaz (asagida).
+    const selectler = fake.queries.filter((q) => q.op === 'select');
+    expect(selectler.filter((q) => q.table === 'seed_reply_queue')).toHaveLength(1);
+    expect(selectler.filter((q) => q.table === 'app_config')).toHaveLength(1);
+    expect(selectler.filter((q) => q.table === 'messages')).toHaveLength(3);
+    expect(selectler).toHaveLength(5);
     expect(fake.queries.filter((q) => q.op === 'insert')).toHaveLength(3);
+  });
+});
+
+describe('scanAndEnqueue — ilgi butcesi (2026-12-02: "2-3 mesaj atar salar")', () => {
+  const seedMesajlari = (n: number) => Array.from({ length: n }, (_, i) => ({
+    id: `s${i}`, match_id: MATCH, sender_id: SEED, content: 'hmm', created_at: '2026-09-16T09:00:00Z',
+  }));
+
+  it('butce dolmamissa cevap satiri acar', async () => {
+    const { sohbetButcesi } = await import('../../src/services/seed-reply-ilgi.js');
+    const butce = sohbetButcesi(SEED, MATCH);
+    expect(butce).toBeGreaterThan(0);   // test kimligi 'ilgili' seed: butce 1-3
+    const { fake, svc } = await setup([aday()], { messages: seedMesajlari(butce - 1) });
+    expect(await svc.scanAndEnqueue(new Date(), () => 0.9)).toBe(1);
+    expect(fake.table('seed_reply_queue')[0]).toMatchObject({ status: 'pending', kind: 'message' });
+  });
+
+  it('butce dolunca satir ACMAZ; tetikleyici ilgi_bitti ile susturulur (gorulde birakir)', async () => {
+    const { sohbetButcesi, ILGI_BITTI } = await import('../../src/services/seed-reply-ilgi.js');
+    const { fake, svc } = await setup([aday()], { messages: seedMesajlari(sohbetButcesi(SEED, MATCH)) });
+    expect(await svc.scanAndEnqueue(new Date(), () => 0.9)).toBe(0);
+    const satirlar = fake.table('seed_reply_queue');
+    expect(satirlar).toHaveLength(1);
+    expect(satirlar[0]).toMatchObject({ status: 'cancelled', last_error: ILGI_BITTI, trigger_message_id: 'm1' });
+  });
+
+  it('susturulmus tetikleyici sonraki tikte yeniden SAYILMAZ (tik basina istek yok)', async () => {
+    const { sohbetButcesi } = await import('../../src/services/seed-reply-ilgi.js');
+    const { fake, svc } = await setup([aday()], { messages: seedMesajlari(sohbetButcesi(SEED, MATCH)) });
+    await svc.scanAndEnqueue(new Date(), () => 0.9);
+    const once = fake.queries.length;
+    expect(await svc.scanAndEnqueue(new Date(), () => 0.9)).toBe(0);
+    const yeni = fake.queries.slice(once);
+    expect(yeni.filter((q) => q.table === 'messages')).toHaveLength(0);
+    expect(yeni.filter((q) => q.op === 'insert')).toHaveLength(0);
+    expect(fake.table('seed_reply_queue')).toHaveLength(1);
+  });
+
+  it('mutlak tavan: 3 seed mesajindan sonra her durumda susar', async () => {
+    const { fake, svc } = await setup([aday()], { messages: seedMesajlari(3) });
+    expect(await svc.scanAndEnqueue(new Date(), () => 0.9)).toBe(0);
+    expect(fake.table('seed_reply_queue').every((r) => r.status === 'cancelled')).toBe(true);
+  });
+
+  it('soru karti da butceden duser: soru zari tutsa bile butce doluysa soru acilmaz', async () => {
+    const { sohbetButcesi } = await import('../../src/services/seed-reply-ilgi.js');
+    const { fake, svc } = await setup([aday({ message_count: 8 })], { messages: seedMesajlari(sohbetButcesi(SEED, MATCH)) });
+    expect(await svc.scanAndEnqueue(new Date(), () => 0.1)).toBe(0);
+    expect(fake.table('seed_reply_queue').some((r) => r.kind === 'question')).toBe(false);
+  });
+
+  it('butce doluysa insanin soru kartini da CEVAPLAMAZ', async () => {
+    const { sohbetButcesi, ILGI_BITTI } = await import('../../src/services/seed-reply-ilgi.js');
+    const { fake, svc } = await setup(
+      [aday({ pending_question_id: 'soru-1', pending_question_sender_id: INSAN })],
+      { messages: seedMesajlari(sohbetButcesi(SEED, MATCH)) },
+    );
+    expect(await svc.scanAndEnqueue(new Date(), () => 0.9)).toBe(0);
+    expect(fake.table('seed_reply_queue')[0]).toMatchObject({ status: 'cancelled', last_error: ILGI_BITTI, question_id: 'soru-1' });
+  });
+
+  it('messages sayimi patlarsa HATA yutulmaz: satir acilmaz (sessizce yazmaya devam etmez)', async () => {
+    const { fake, svc } = await setup([aday()], {}, { failOn: [{ table: 'messages', op: 'select' }] });
+    expect(await svc.scanAndEnqueue(new Date(), () => 0.9)).toBe(0);
+    expect(fake.table('seed_reply_queue')).toHaveLength(0);
+  });
+
+  it('ilk cevap saatler sonra planlanir (gece/uyku disinda bile en az 15 dk)', async () => {
+    const simdi = new Date('2026-09-16T11:00:00Z');   // 14:00 TR, uyanik
+    const { fake, svc } = await setup([aday()]);
+    await svc.scanAndEnqueue(simdi, () => 0);
+    const due = new Date(String(fake.table('seed_reply_queue')[0]!.reply_due_at)).getTime();
+    expect(due - simdi.getTime()).toBeGreaterThanOrEqual(15 * 60_000);
   });
 });
 

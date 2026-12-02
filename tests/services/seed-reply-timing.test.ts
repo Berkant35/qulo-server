@@ -94,29 +94,42 @@ describe('computeReplyDelayMs', () => {
     expect(mesgul).toBeGreaterThan(bos);
   });
 
-  it('canli momentum gecikmeyi kisaltir', () => {
-    const sogumus = computeReplyDelayMs(input({ msSinceLastExchange: 3 * 60 * 60 * 1000 }));
-    const canli = computeReplyDelayMs(input({ msSinceLastExchange: 60 * 1000 }));
-    expect(canli).toBeLessThan(sogumus);
+  it('soguk sohbet gecikmeyi uzatir; hizli yazisma gecikmeyi KISALTMAZ (2026-12-02)', () => {
+    const taban = computeReplyDelayMs(input());
+    expect(computeReplyDelayMs(input({ msSinceLastExchange: 60 * 1000 }))).toBe(taban);
+    expect(computeReplyDelayMs(input({ msSinceLastExchange: 3 * 60 * 60 * 1000 }))).toBeGreaterThan(taban);
   });
 
   it('soguma fazinda gecikme uzar', () => {
     expect(computeReplyDelayMs(input({ phase: 3 }))).toBeGreaterThan(computeReplyDelayMs(input({ phase: 1 })));
   });
 
-  it('tavani 6 saati asmaz, tabani 15 saniyenin altina inmez', () => {
+  it('tavani 16 saati asmaz, tabani 15 dakikanin altina inmez', () => {
     const uzun = computeReplyDelayMs(input({ persona: persona({ responder_type: 'gec', work_pattern: 'ofis' }), now: utc(8), phase: 3, rand: sabit(0.999) }));
-    expect(uzun).toBeLessThanOrEqual(6 * 60 * 60 * 1000);
+    expect(uzun).toBeLessThanOrEqual(16 * 60 * 60 * 1000);
     const kisa = computeReplyDelayMs(input({ persona: persona({ responder_type: 'anlik' }), messageCount: 1, rand: sabit(0) }));
-    expect(kisa).toBeGreaterThanOrEqual(15_000);
+    expect(kisa).toBeGreaterThanOrEqual(15 * 60 * 1000);
+  });
+
+  // Kullanici sikayeti (2026-12-02): "hepsi hemen cevap veriyor". Canli medyan 4 dk idi.
+  it.each(['anlik', 'normal', 'gec', 'duzensiz'] as const)('%s: uyanik ve bosken bile en az 15 dk bekler', (rt) => {
+    for (const r of [0, 0.01, 0.2, 0.5, 0.9]) {
+      const ms = computeReplyDelayMs(input({ persona: persona({ responder_type: rt, work_pattern: 'esnek' }), messageCount: 1, rand: sabit(r) }));
+      expect(ms).toBeGreaterThanOrEqual(15 * 60 * 1000);
+    }
+  });
+
+  it('tipik gecikme saatler mertebesinde: normal tipte orta zar >= 1 saat', () => {
+    const ms = computeReplyDelayMs(input({ persona: persona({ responder_type: 'normal', work_pattern: 'esnek' }), rand: sabit(0.5) }));
+    expect(ms).toBeGreaterThanOrEqual(60 * 60 * 1000);
   });
 
   it('ayni girdi + ayni rand ile deterministiktir', () => {
     expect(computeReplyDelayMs(input())).toBe(computeReplyDelayMs(input()));
   });
 
-  it('bilerek gecikme dali gecikmeyi dortle carpar', () => {
-    // rand() birden fazla kez cagriliyor: 1) taban cekimi 2) %12 olasilik kontrolu.
+  it('bilerek gecikme dali gecikmeyi ikiyle carpar', () => {
+    // rand() birden fazla kez cagriliyor: 1) taban cekimi 2) %15 olasilik kontrolu.
     // Sabit rand ikisini ayni degerden okudugu icin bu dali ayirt edemiyor — sira veriyoruz.
     const sira = (...v: number[]) => { let i = 0; return () => v[Math.min(i++, v.length - 1)]!; };
     const ortak = {
@@ -126,7 +139,7 @@ describe('computeReplyDelayMs', () => {
     };
     const tetiklenmeyen = computeReplyDelayMs({ ...ortak, rand: sira(0.5, 0.5) });
     const tetiklenen = computeReplyDelayMs({ ...ortak, rand: sira(0.5, 0.05) });
-    expect(tetiklenen).toBe(tetiklenmeyen * 4);
+    expect(tetiklenen).toBe(tetiklenmeyen * 2);
   });
 });
 

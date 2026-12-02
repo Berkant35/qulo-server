@@ -2,6 +2,7 @@ import { supabase } from '../config/supabase.js';
 import { appConfigService } from './app-config.service.js';
 import { computeReplyDelayMs, fazFor, VARSAYILAN_PERSONA } from './seed-reply-timing.js';
 import type { SeedPersona } from '../types/seed-persona.js';
+import { ILGI_BITTI, sohbetButcesi, yazmayaDevam } from './seed-reply-ilgi.js';
 
 /**
  * Seed AI cevap TARAMASI: insandan tetikleyicisi olan seed eslesmelerini `seed_reply_queue`'ya
@@ -87,6 +88,32 @@ async function seedAdaylari(): Promise<SeedAdayi[]> {
   return (data ?? []) as SeedAdayi[];
 }
 
+/**
+ * Seed'in bu eslesmede yazdigi mesaj sayisi (soru karti `__QUESTION__:` satiri dahil; silinmis
+ * mesaj da sayilir — yazilmis ve gorulmustur). Hata FIRLATILIR: 0 sayilirsa butce kapisi
+ * acilir ve seed susmasi gereken sohbete yazar.
+ */
+async function seedMesajSayisi(matchId: string, seedId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from('messages').select('id', { count: 'exact', head: true })
+    .eq('match_id', matchId).eq('sender_id', seedId);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+/**
+ * Ilgi butcesi doldu: seed bu tetikleyiciyi gorulde birakir. Iptal satiri `iptalTetikleyici`
+ * filtresine girer, yani soguma penceresi boyunca ayni tetikleyici icin sayim tekrarlanmaz;
+ * insan yeni bir sey yazarsa sayim bir kez daha yapilir (yine iptal).
+ */
+async function ilgiBitti(alanlar: Record<string, unknown>, now: Date): Promise<void> {
+  const { error } = await supabase.from('seed_reply_queue').insert({
+    ...alanlar, status: 'cancelled', last_error: ILGI_BITTI,
+    reply_due_at: now.toISOString(), updated_at: now.toISOString(),
+  });
+  if (error) console.warn(`[SeedReply] ilgi_bitti satiri yazilamadi: ${error.message}`);
+}
+
 /** Kuyruk kaydi. UNIQUE ihlali (yaris) normaldir: baska instance ayni satiri acmistir. */
 async function satirAc(alanlar: Record<string, unknown>): Promise<boolean> {
   const { error } = await supabase.from('seed_reply_queue').insert({ status: 'pending', ...alanlar });
@@ -155,6 +182,12 @@ interface TaramaBaglami {
   hizliMod: () => Promise<boolean>;
 }
 
+/** Seed bu sohbette bir mesaj daha yazabilir mi (ilgi butcesi). Medya reddi de kullanir. */
+export async function ilgiButcesiVar(matchId: string, seedId: string): Promise<boolean> {
+  return yazmayaDevam(await seedMesajSayisi(matchId, seedId), sohbetButcesi(seedId, matchId));
+}
+const butceVar = (a: SeedAdayi) => ilgiButcesiVar(a.match_id, a.seed_user_id);
+
 /** Tek adaya satir acar (acildiysa true). Dal onceligi: insanin sorusu > medya istegi > son mesaj. */
 async function adayiKuyrugaAl(a: SeedAdayi, b: TaramaBaglami): Promise<boolean> {
   if (b.sonHatali.has(a.match_id)) return false;
@@ -170,6 +203,11 @@ async function adayiKuyrugaAl(a: SeedAdayi, b: TaramaBaglami): Promise<boolean> 
   // Bota sorulmus, cevaplanmamis soru varsa once onu cevapla (yoksa kilitli soruda sohbet olur).
   if (a.pending_question_id && a.pending_question_sender_id !== seedId) {
     if (b.iptalTetikleyici.has(a.pending_question_id)) return false;
+    // Sohbeti salmis seed soru kartini da cevaplamaz (soru cevabi karsi tarafa mesaj gibi gorunur).
+    if (!(await butceVar(a))) {
+      await ilgiBitti({ match_id: a.match_id, seed_user_id: seedId, question_id: a.pending_question_id, kind: 'question_answer' }, b.now);
+      return false;
+    }
     return satirAc({
       match_id: a.match_id, seed_user_id: seedId, question_id: a.pending_question_id,
       kind: 'question_answer', reply_due_at: await oncelikliAn(),
@@ -193,6 +231,13 @@ async function adayiKuyrugaAl(a: SeedAdayi, b: TaramaBaglami): Promise<boolean> 
   if (a.last_message_is_question) return false;
   if (b.iptalTetikleyici.has(a.last_message_id)) return false;
   if (a.kapanis_gonderildi) return false;
+
+  // Ilgi butcesi: seed sohbet basina en fazla 0-3 mesaj yazar, sonra kalici olarak susar.
+  // Medya reddi bu kapidan ONCE: cevapsiz istek kilitlenme yaratir (yukarida).
+  if (!(await butceVar(a))) {
+    await ilgiBitti({ match_id: a.match_id, seed_user_id: seedId, trigger_message_id: a.last_message_id, kind: 'message' }, b.now);
+    return false;
+  }
 
   const mesajSayisi = a.message_count;
   const faz = fazFor(mesajSayisi);
