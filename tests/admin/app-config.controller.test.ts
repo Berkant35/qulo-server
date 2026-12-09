@@ -209,3 +209,20 @@ describe('updateAppConfig — media_questions_enabled (migration 084)', () => {
     expect(patch()).not.toHaveProperty('media_questions_enabled');
   });
 });
+
+describe('updateAppConfig — seed_discover_visible (migration 092)', () => {
+  it('form işaretsiz + seed_discover_visible_field gönderilirse false yazılır — seed gizlenebilir', async () => {
+    const { patch } = await setup({ seed_discover_visible_field: '1' });
+    expect(patch()).toMatchObject({ seed_discover_visible: false });
+  });
+
+  it('işaretliyse true yazar — seed geri açılabilir', async () => {
+    const { patch } = await setup({ seed_discover_visible_field: '1', seed_discover_visible: 'on' });
+    expect(patch()).toMatchObject({ seed_discover_visible: true });
+  });
+
+  it('form alanı yoksa (092 öncesi panel) dokunulmaz', async () => {
+    const { patch } = await setup({});
+    expect(patch()).not.toHaveProperty('seed_discover_visible');
+  });
+});

@@ -361,3 +361,24 @@ describe('appConfigService.getMediaQuestionsEnabled (migration 084)', () => {
     expect(await appConfigService.getMediaQuestionsEnabled()).toBe(true);
   });
 });
+
+describe('appConfigService.getSeedDiscoverVisible (migration 092)', () => {
+  it('false okunur ve önbelleğe alınır', async () => {
+    const { appConfigService, okumalar } = await setup({ satirEk: { seed_discover_visible: false } });
+    expect(await appConfigService.getSeedDiscoverVisible()).toBe(false);
+    expect(await appConfigService.getSeedDiscoverVisible()).toBe(false);
+    expect(okumalar()).toBe(1);
+  });
+
+  it('kolon yoksa (092 uygulanmamış) AÇIK sayılır — bugünkü davranış korunur', async () => {
+    const { appConfigService } = await setup();
+    expect(await appConfigService.getSeedDiscoverVisible()).toBe(true);
+  });
+
+  it('updateConfig önbelleği temizler: gizleme hemen görünür', async () => {
+    const { appConfigService } = await setup({ satirEk: { seed_discover_visible: true } });
+    expect(await appConfigService.getSeedDiscoverVisible()).toBe(true);
+    await appConfigService.updateConfig({ seed_discover_visible: false });
+    expect(await appConfigService.getSeedDiscoverVisible()).toBe(false);
+  });
+});

@@ -77,6 +77,13 @@ export const DEFAULT_LOCAL_SCHEDULE_ENABLED = false;
  */
 export const DEFAULT_MEDIA_QUESTIONS_ENABLED = false;
 
+/**
+ * Seed profillerin keşifte görünürlüğü — `app_config.seed_discover_visible` (migration 092). Kapalıyken seed'ler
+ * yalnız test admin'e görünür; satırlar, eşleşmeler ve sohbetler yerinde kalır (gizleme, silme değil).
+ * Kolon yoksa / okunamazsa AÇIK: 092 öncesi davranış (seed herkese görünür) korunur.
+ */
+export const DEFAULT_SEED_DISCOVER_VISIBLE = true;
+
 /** `getRow` kolon listesinden AYRI okunan anahtarlar (migration'ı deploy'dan sonra gelebilir). */
 type BooleanFlagColumn =
   | "mutual_match_enabled"
@@ -85,7 +92,8 @@ type BooleanFlagColumn =
   | "ads_enabled"
   | "media_questions_enabled"
   | "recall_email_enabled"
-  | "local_schedule_enabled";
+  | "local_schedule_enabled"
+  | "seed_discover_visible";
 
 /** `getRow` kolon listesinden AYRI okunan tam sayi ayarlari (0 = kapali, negatif gecersiz). */
 type IntegerSettingColumn = "discover_dormant_days" | "discover_inactive_exclude_days" | "discover_unanswered_match_cap";
@@ -122,6 +130,7 @@ class AppConfigService {
   private readonly localScheduleOnbellek = new TtlCache<"acik", boolean>(APP_CONFIG_TTL_MS);
   private readonly mediaQuestionsOnbellek = new TtlCache<"acik", boolean>(APP_CONFIG_TTL_MS);
   private readonly recallEmailOnbellek = new TtlCache<"acik", boolean>(APP_CONFIG_TTL_MS);
+  private readonly seedDiscoverOnbellek = new TtlCache<"acik", boolean>(APP_CONFIG_TTL_MS);
   /** Kolon yok / gecersiz deger uyarisi surec basina kolon basina bir kez. */
   private readonly uyariVerilenKolonlar = new Set<IntegerSettingColumn>();
 
@@ -211,6 +220,11 @@ class AppConfigService {
   /** "Seni cozduler" e-posta yedegi anahtari (migration 080) — kolon yoksa KAPALI. */
   async getRecallEmailEnabled(): Promise<boolean> {
     return this.readBooleanFlag("recall_email_enabled", this.recallEmailOnbellek, DEFAULT_RECALL_EMAIL_ENABLED);
+  }
+
+  /** Seed keşif görünürlüğü (migration 092) — kolon yoksa AÇIK. */
+  async getSeedDiscoverVisible(): Promise<boolean> {
+    return this.readBooleanFlag("seed_discover_visible", this.seedDiscoverOnbellek, DEFAULT_SEED_DISCOVER_VISIBLE);
   }
 
   /**
@@ -314,6 +328,7 @@ class AppConfigService {
       ads_enabled?: boolean;
       local_schedule_enabled?: boolean;
       media_questions_enabled?: boolean;
+      seed_discover_visible?: boolean;
     },
   ) {
     const { data: existing, error: fetchError } = await supabase
@@ -345,6 +360,7 @@ class AppConfigService {
     this.adsOnbellek.clear();
     this.localScheduleOnbellek.clear();
     this.mediaQuestionsOnbellek.clear();
+    this.seedDiscoverOnbellek.clear();
     if (error) throw error;
     return data;
   }

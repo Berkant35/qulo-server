@@ -168,12 +168,13 @@ export class MatchingService {
     if (!user.gender_pref_set_at && user.pref_consent_status !== "DECLINED") throw Errors.PROFILE_INCOMPLETE();
 
     // Dil tercihleri + canli hedef ayarlari (app_config, 60 sn onbellekli — istek basina DB yok)
-    const [userLanguages, dormantDays, mutualMatch, inactiveExcludeDays, unansweredCap] = await Promise.all([
+    const [userLanguages, dormantDays, mutualMatch, inactiveExcludeDays, unansweredCap, seedVisible] = await Promise.all([
       userLanguageService.getUserLanguages(userId),
       appConfigService.getDiscoverDormantDays(),
       appConfigService.getMutualMatchEnabled(),
       appConfigService.getDiscoverInactiveExcludeDays(),
       appConfigService.getDiscoverUnansweredMatchCap(),
+      appConfigService.getSeedDiscoverVisible(),
     ]);
     const viewerBucket = bucketOf(user);
     if (mutualMatch && !viewerBucket) throw Errors.PROFILE_INCOMPLETE();
@@ -285,8 +286,12 @@ export class MatchingService {
     // Diger test hesaplari (tester_*, magaza inceleme hesaplari) yalniz test admin'e.
     // Seed'in `is_test_account` bayragi yerinde kalir: botun yazma kapisi iki bayragi
     // birden ister (`botYazabilir`), o yuzden gorunurluk burada ayrica acilir.
+    // `seed_discover_visible` kapaliysa (migration 092) seed de diger test hesaplari gibi
+    // yalniz test admin'e gorunur — bayraklara dokunulmaz (seed giris engeli auth'ta durur).
     if (!user.is_test_admin) {
-      query = query.or("is_test_account.eq.false,is_seed_profile.eq.true");
+      query = seedVisible
+        ? query.or("is_test_account.eq.false,is_seed_profile.eq.true")
+        : query.eq("is_test_account", false);
     }
 
     // Seed dil on-filtresi: 500 tavani dil kapisindan (5.6) ONCE kesiyor. 416 TR seed taze

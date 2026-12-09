@@ -95,6 +95,8 @@ async function loadService(
     mutual?: boolean;
     /** app_config.served_gate_enabled (migration 077); varsayilan kapali. */
     servedGate?: boolean;
+    /** app_config.seed_discover_visible (migration 092); varsayilan acik. */
+    seedVisible?: boolean;
     /** economy.quizOnboarding.failedRetryDays; varsayilan 7. */
     retryDays?: number;
     incrementDailySwipes?: () => Promise<void>;
@@ -123,6 +125,7 @@ async function loadService(
       getDiscoverUnansweredMatchCap: async () => opts.unansweredCap ?? 0,
       getMutualMatchEnabled: async () => opts.mutual ?? false,
       getServedGateEnabled: async () => opts.servedGate ?? false,
+      getSeedDiscoverVisible: async () => opts.seedVisible ?? true,
     },
   }));
   vi.doMock("../../src/services/economy-config.service.js", () => ({
@@ -1008,6 +1011,18 @@ describe("discover — test hesabi gorunurlugu", () => {
 
   it("test admin hepsini gorur (seed en sonda)", async () => {
     const service = await loadService(tablolar({ is_test_admin: true }));
+    const res = await service.discover(VIEWER_ID, 1);
+    expect(res.cards.map((c) => c.user_id)).toEqual(["gercek", "tester", "seed"]);
+  });
+
+  it("seed_discover_visible kapaliyken test admin olmayan seed'i GORMEZ (gizleme, migration 092)", async () => {
+    const service = await loadService(tablolar({ is_test_admin: false }), { seedVisible: false });
+    const res = await service.discover(VIEWER_ID, 1);
+    expect(res.cards.map((c) => c.user_id)).toEqual(["gercek"]);
+  });
+
+  it("seed_discover_visible kapaliyken test admin seed'i yine gorur", async () => {
+    const service = await loadService(tablolar({ is_test_admin: true }), { seedVisible: false });
     const res = await service.discover(VIEWER_ID, 1);
     expect(res.cards.map((c) => c.user_id)).toEqual(["gercek", "tester", "seed"]);
   });

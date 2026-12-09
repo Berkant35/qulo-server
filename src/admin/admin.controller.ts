@@ -339,6 +339,7 @@ class AdminController {
       ads_enabled, ads_enabled_field,
       local_schedule_enabled, local_schedule_field,
       media_questions_enabled, media_questions_enabled_field,
+      seed_discover_visible, seed_discover_visible_field,
     } = req.body;
 
     const versionFields: Record<string, string> = { min_version_ios, min_version_android, latest_version_ios, latest_version_android };
@@ -383,6 +384,8 @@ class AdminController {
         ...(media_questions_enabled_field !== undefined ? { media_questions_enabled: media_questions_enabled === "on" } : {}),
         // "Seni çözdüler" e-posta yedeği (migration 080) — aynı gizli işaret deseni; varsayılan KAPALI.
         ...(recall_email_enabled_field !== undefined ? { recall_email_enabled: recall_email_enabled === "on" } : {}),
+        // Seed keşif görünürlüğü (migration 092) — aynı gizli işaret deseni; varsayılan AÇIK.
+        ...(seed_discover_visible_field !== undefined ? { seed_discover_visible: seed_discover_visible === "on" } : {}),
         ...intUpdates,
         min_version_ios,
         min_version_android,
