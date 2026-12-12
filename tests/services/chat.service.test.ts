@@ -215,14 +215,15 @@ describe('sendMessage — bildirim sablonu medya turune gore', () => {
   // Fotografin ozel sablonu vardi ama sesli mesaj "size mesaj gonderdi" diyordu:
   // alici bildirimden neyin geldigini anlayamiyordu. Sablon 18 dilde de eklendi.
   // Medya URL'si kendi storage'imizi gostermek zorunda (chat.service domain kapisi).
-  const MEDYA = 'https://test.supabase.co/storage/v1/object/public/chat-media/';
+  // Medya URL'si bu eslesmenin klasorunu gostermek zorunda (`chat-media/<matchId>/`, uploadMedia'nin yazdigi yol).
+  const MEDYA = `https://test.supabase.co/storage/v1/object/public/chat-media/${MATCH}/1700000000000`;
 
   const gonder = async (over: { isImage?: boolean; audioUrl?: string }) => {
     // Medya gonderimi iki tarafin da iznini ister (chat.service sendMessage kapisi).
     const { chatService, sendPush } = await setup({
       matches: [activeMatch({ media_enabled_by_user1: true, media_enabled_by_user2: true })],
     });
-    const icerik = over.isImage ? `${MEDYA}a.jpg` : 'selam';
+    const icerik = over.isImage ? `${MEDYA}.jpg` : 'selam';
     await chatService.sendMessage(
       A, MATCH, icerik, over.isImage ?? false, over.audioUrl, over.audioUrl ? 7 : undefined,
     );
@@ -231,7 +232,7 @@ describe('sendMessage — bildirim sablonu medya turune gore', () => {
   };
 
   it('sesli mesaj -> new_message_voice', async () => {
-    const [, tip] = await gonder({ audioUrl: `${MEDYA}a.m4a` });
+    const [, tip] = await gonder({ audioUrl: `${MEDYA}.m4a` });
     expect(tip).toBe('new_message_voice');
   });
 
@@ -243,5 +244,41 @@ describe('sendMessage — bildirim sablonu medya turune gore', () => {
   it('duz metin -> new_message', async () => {
     const [, tip] = await gonder({});
     expect(tip).toBe('new_message');
+  });
+});
+
+describe('sendMessage — medya yolu bu eslesmeye bagli', () => {
+  // Eskiden yalniz bucket oneki dogrulaniyordu: ozel istemci BASKA bir sohbetin (herkese acik bucket'taki)
+  // dosyasini kendi sohbetine gonderebiliyordu. Artik yol `chat-media/<bu matchId>/<tek dosya adi>`.
+  const KOK = 'https://test.supabase.co/storage/v1/object/public/chat-media/';
+  const BASKA_MATCH = '77777777-7777-4777-8777-777777777777';
+
+  const kur = () => setup({ matches: [activeMatch({ media_enabled_by_user1: true, media_enabled_by_user2: true })] });
+
+  it.each([
+    ['baska eslesmenin klasoru', `${KOK}${BASKA_MATCH}/1700000000000`],
+    ['klasorsuz (bucket koku)', `${KOK}1700000000000`],
+    ['ust dizine kacis', `${KOK}${MATCH}/../${BASKA_MATCH}/1700000000000`],
+    ['kodlanmis kacis', `${KOK}${MATCH}/%2e%2e/${BASKA_MATCH}/1700000000000`],
+    ['alt klasor', `${KOK}${MATCH}/x/1700000000000`],
+    ['eslesme id oneki (benzer id)', `${KOK}${MATCH}0/1700000000000`],
+  ])('%s: gorsel ve ses reddedilir (400), mesaj yazilmaz', async (_ad, yol) => {
+    const { chatService, fake } = await kur();
+    await expect(chatService.sendMessage(A, MATCH, `${yol}.jpg`, true)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(chatService.sendMessage(A, MATCH, 'ses', false, `${yol}.m4a`, 5)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(fake.table('messages')).toHaveLength(0);
+  });
+
+  it('sorgu dizesi eklenmis yol reddedilir', async () => {
+    const { chatService, fake } = await kur();
+    await expect(chatService.sendMessage(A, MATCH, `${KOK}${MATCH}/1700000000000.jpg?x=1`, true)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(fake.table('messages')).toHaveLength(0);
+  });
+
+  it('bu eslesmenin dosyasi (uploadMedia yolu) kabul edilir', async () => {
+    const { chatService, fake } = await kur();
+    await chatService.sendMessage(A, MATCH, `${KOK}${MATCH}/1700000000000.jpg`, true);
+    await chatService.sendMessage(A, MATCH, 'ses', false, `${KOK}${MATCH}/1700000000001.m4a`, 5);
+    expect(fake.table('messages')).toHaveLength(2);
   });
 });

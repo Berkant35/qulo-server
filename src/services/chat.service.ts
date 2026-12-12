@@ -7,6 +7,21 @@ import { env } from "../config/env.js";
 import { normalizeUploadedImage, NORMAL_GORSEL_MIME } from "../utils/image-normalize.js";
 import { DEGISMEZ_DOSYA_CACHE_CONTROL } from "../constants/storage.js";
 
+/**
+ * `uploadMedia`'nin yazdigi dosya adi (`<zaman damgasi>.<uzanti>`): tek yol parcasi. Alt klasor, `..`,
+ * `%` kodlamasi, sorgu dizesi ve parca (`#`) gecmez.
+ */
+const MEDYA_DOSYA_ADI = /^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/;
+
+/**
+ * Mesajdaki medya URL'si bu eslesmenin klasorunu gostermek zorunda: `chat-media/<matchId>/<dosya>`.
+ * Yalniz bucket oneki yetmiyordu — herkese acik bucket'ta baska sohbetin dosyasi gonderilebiliyordu.
+ */
+function eslesmeMedyasiMi(url: string, matchId: string): boolean {
+  const onek = `${env.SUPABASE_URL}/storage/v1/object/public/chat-media/${matchId}/`;
+  return url.startsWith(onek) && MEDYA_DOSYA_ADI.test(url.slice(onek.length));
+}
+
 interface Match {
   id: string;
   user1_id: string;
@@ -146,13 +161,12 @@ export class ChatService {
       }
     }
 
-    // Media URL domain validation — only allow our Supabase storage
-    const expectedPrefix = `${env.SUPABASE_URL}/storage/v1/object/public/chat-media/`;
-    if (audioUrl && !audioUrl.startsWith(expectedPrefix)) {
-      throw Errors.VALIDATION_ERROR({ audio_url: "must reference chat-media storage" });
+    // Medya URL'si yalniz bu eslesmenin depo klasorunden (uploadMedia'nin yazdigi yol).
+    if (audioUrl && !eslesmeMedyasiMi(audioUrl, match.id)) {
+      throw Errors.VALIDATION_ERROR({ audio_url: "must reference this match's chat-media storage" });
     }
-    if (isImage && !content.startsWith(expectedPrefix)) {
-      throw Errors.VALIDATION_ERROR({ content: "image content must reference chat-media storage" });
+    if (isImage && !eslesmeMedyasiMi(content, match.id)) {
+      throw Errors.VALIDATION_ERROR({ content: "image content must reference this match's chat-media storage" });
     }
 
     // Chat lock check — if there's an unanswered question with chat lock, block messages
