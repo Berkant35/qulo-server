@@ -4,7 +4,7 @@ import { serverLocales, localeText } from '../../src/utils/server-locales.js';
 
 /**
  * Paylasilan sunucu metin yukleyicisi. Dosyalar arasi anahtar/bos metin/yer
- * tutucu paritesi `src/__tests__/locale-parity.test.ts`'te (burada tekrarlanmaz).
+ * tutucu paritesi `tests/locale-parity.test.ts`'te (burada tekrarlanmaz).
  */
 describe('serverLocales', () => {
   it('desteklenen her dilin dosyasi yuklu', () => {

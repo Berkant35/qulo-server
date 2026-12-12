@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { setInterestsSchema } from '../validators/user.validator.js';
+import { setInterestsSchema } from '../../src/validators/user.validator.js';
 
 describe('setInterestsSchema', () => {
   it('accepts valid interests', () => {

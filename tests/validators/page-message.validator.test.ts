@@ -1,7 +1,6 @@
-// src/__tests__/page-message.validator.test.ts
 import { describe, it, expect } from "vitest";
-import { createPageMessageSchema } from "../validators/page-message.validator.js";
-import { SUPPORTED_LOCALES } from "../constants/locales.js";
+import { createPageMessageSchema } from "../../src/validators/page-message.validator.js";
+import { SUPPORTED_LOCALES } from "../../src/constants/locales.js";
 
 const fullContent = Object.fromEntries(
   SUPPORTED_LOCALES.map((l) => [l, { title: "T", body: "B", cta_label: "C" }]),

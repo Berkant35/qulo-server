@@ -7,13 +7,13 @@ const selectMock = vi.fn(() => ({ maybeSingle: maybeSingleMock }));
 const eqMock = vi.fn(() => ({ select: selectMock }));
 const updateMock = vi.fn(() => ({ eq: eqMock }));
 
-vi.mock('../config/supabase.js', () => ({
+vi.mock('../../src/config/supabase.js', () => ({
   supabase: {
     from: vi.fn(() => ({ update: updateMock })),
   },
 }));
 
-import { userInterestsService } from '../services/user-interests.service.js';
+import { userInterestsService } from '../../src/services/user-interests.service.js';
 
 beforeEach(() => {
   updateMock.mockClear();

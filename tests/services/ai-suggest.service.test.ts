@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { aiSuggestService } from '../services/ai-suggest.service.js';
+import { aiSuggestService } from '../../src/services/ai-suggest.service.js';
 
 // scoreAndPick private — TS'de private sadece derleme zamanı, runtime'da erişilebilir.
 // Production kodunu değiştirmeden gerçek implementasyonu test ediyoruz.

@@ -28,9 +28,10 @@ Tip kontrolü için **her zaman** `tsconfig.test.json` kullan, yoksa test kodund
 tip hataları görünmez (vitest esbuild ile transpile eder, tip kontrolü yapmaz).
 
 ## Test konumu
-- **Yeni testler `tests/` altına** — `tests/services/`, `tests/routes/`, `tests/admin/`
-- `src/__tests__` **eski konum, oraya yeni test ekleme.** `src/**/*` build'e dahil
-  olduğu için oradaki test kodu derlenip `dist/`'e, oradan da Railway'e gidiyor.
+- **Tüm testler `tests/` altında** — `tests/services/`, `tests/routes/`, `tests/admin/`, `tests/validators/`…
+- `src/` altına test koyma: `tsconfig.json` (build) `src/**/__tests__/**`, `*.test.ts`, `*.spec.ts` dışlar,
+  `tests/config/build-tsconfig.test.ts` bunu bekler. Eski `src/__tests__` 2026-12-12'de `tests/`'e taşındı
+  (oradaki test kodu derlenip `dist/` ile Railway'e gidiyordu).
 - Yardımcılar: `tests/helpers/`
 
 ## Supabase test double — `tests/helpers/fake-supabase.ts`

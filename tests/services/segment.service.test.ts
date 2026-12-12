@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { segmentService } from "../services/segment.service.js";
-import type { SegmentUser } from "../services/segment.service.js";
+import { segmentService } from "../../src/services/segment.service.js";
+import type { SegmentUser } from "../../src/services/segment.service.js";
 
 const baseUser: SegmentUser = {
   gender: "WOMAN", age: 25, city: "Istanbul", subscription_plan: "free",

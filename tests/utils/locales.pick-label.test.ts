@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pickLabel } from "../utils/locales.js";
+import { pickLabel } from "../../src/utils/locales.js";
 
 describe("pickLabel", () => {
   it("returns the requested locale when present", () => {

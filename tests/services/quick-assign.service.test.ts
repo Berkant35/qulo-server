@@ -25,7 +25,7 @@ const fromMock = vi.fn((table: string) => {
   throw new Error(`Unexpected table: ${table}`);
 });
 
-vi.mock('../config/supabase.js', () => ({
+vi.mock('../../src/config/supabase.js', () => ({
   supabase: {
     from: (table: string) => fromMock(table),
   },
@@ -33,7 +33,7 @@ vi.mock('../config/supabase.js', () => ({
 
 // --- Subscription service mock ----------------------------------------------
 const getLimitsMock = vi.fn();
-vi.mock('../services/subscription.service.js', () => ({
+vi.mock('../../src/services/subscription.service.js', () => ({
   subscriptionService: {
     getLimits: (plan: string | null) => getLimitsMock(plan),
     getStatus: vi.fn(),
@@ -42,7 +42,7 @@ vi.mock('../services/subscription.service.js', () => ({
 
 // --- AI suggest service mock -------------------------------------------------
 const suggestMock = vi.fn();
-vi.mock('../services/ai-suggest.service.js', () => ({
+vi.mock('../../src/services/ai-suggest.service.js', () => ({
   aiSuggestService: {
     getProfileBasedSuggestions: (...args: unknown[]) => suggestMock(...args),
     trackSelection: vi.fn(() => Promise.resolve()),
@@ -50,7 +50,7 @@ vi.mock('../services/ai-suggest.service.js', () => ({
 }));
 
 // Import AFTER mocks
-import { questionService } from '../services/question.service.js';
+import { questionService } from '../../src/services/question.service.js';
 
 function fakeSuggestion(text: string, correct = 1) {
   return {
