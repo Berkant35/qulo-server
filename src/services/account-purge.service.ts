@@ -2,6 +2,7 @@ import { supabase } from "../config/supabase.js";
 import { Errors } from "../utils/errors.js";
 import { assertUuid } from "../utils/validation.js";
 import { questionMediaService } from "./question-media.service.js";
+import { CHAT_MEDIA_BUCKET } from "../constants/chat-media.js";
 
 /** Storage `list` varsayilani 100 dosya; sohbet klasorleri sayfa sayfa bosaltilir. */
 const CHAT_MEDIA_PAGE_SIZE = 1000;
@@ -136,7 +137,7 @@ class AccountPurgeService {
     for (const matchId of matchIds) {
       for (let page = 0; page < CHAT_MEDIA_MAX_PAGES; page++) {
         const { data: media, error } = await supabase.storage
-          .from("chat-media")
+          .from(CHAT_MEDIA_BUCKET)
           .list(matchId, { limit: CHAT_MEDIA_PAGE_SIZE });
         if (error) {
           console.warn(`[hardDelete] Failed to list chat-media/${matchId}:`, error.message);
@@ -145,7 +146,7 @@ class AccountPurgeService {
         if (!media || media.length === 0) break;
 
         const { error: removeError } = await supabase.storage
-          .from("chat-media")
+          .from(CHAT_MEDIA_BUCKET)
           .remove(media.map((f) => `${matchId}/${f.name}`));
         if (removeError) {
           console.warn(`[hardDelete] Failed to clean chat-media/${matchId}:`, removeError.message);

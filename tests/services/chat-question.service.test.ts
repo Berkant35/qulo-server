@@ -312,3 +312,42 @@ describe('ChatQuestionService.createQuestion — plan users\'tan', () => {
       .rejects.toMatchObject({ code: 'DAILY_LIMIT_EXCEEDED' });
   });
 });
+
+describe('ChatQuestionService.createQuestion — ödül medyası bu eşleşmenin klasöründen', () => {
+  // reward_media_url yalnız `z.string().url()` idi: başka sohbetin chat-media dosyası ya da dış (IP toplayan)
+  // bir adres ödül olarak konabiliyordu. Mobil URL'yi question-upload yanıtından alır: `chat-media/<matchId>/…`.
+  const KOK = 'https://test.supabase.co/storage/v1/object/public/chat-media/';
+  const FUTURE = '2099-01-01T00:00:00.000Z';
+  const girdi = (url: string) => ({
+    question_text: 'Hangisi?', option_count: 2, option_a: 'A', option_b: 'B', correct_option: 'A',
+    time_limit_seconds: 30, has_unmatch_risk: false, reward_media_url: url, reward_media_type: 'image',
+  }) as never;
+
+  async function kur() {
+    vi.doMock('../../src/services/notification.service.js', () => ({
+      NotificationService: { getUserDisplayName: vi.fn().mockResolvedValue('Ada'), sendPush: vi.fn().mockResolvedValue(undefined) },
+    }));
+    return setup({
+      users: [user(ANSWERER), user(SENDER, { subscription_plan: 'premium', subscription_expires_at: FUTURE })],
+      chat_questions: [],
+    });
+  }
+
+  beforeEach(() => vi.resetModules());
+
+  it.each([
+    ['başka eşleşmenin klasörü', `${KOK}99999999-9999-4999-8999-999999999999/1700000000000.jpg`],
+    ['dış adres', 'https://evil.example/pixel.jpg'],
+    ['üst dizine kaçış', `${KOK}${MATCH}/../x/1700000000000.jpg`],
+  ])('%s → 400 VALIDATION_ERROR, soru yazılmaz', async (_ad, url) => {
+    const { fake, chatQuestionService } = await kur();
+    await expect(chatQuestionService.createQuestion(MATCH, SENDER, girdi(url))).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(fake.table('chat_questions')).toHaveLength(0);
+  });
+
+  it('bu eşleşmenin yükleme yolu kabul edilir', async () => {
+    const { fake, chatQuestionService } = await kur();
+    await chatQuestionService.createQuestion(MATCH, SENDER, girdi(`${KOK}${MATCH}/1700000000000.jpg`));
+    expect(fake.table('chat_questions')).toHaveLength(1);
+  });
+});

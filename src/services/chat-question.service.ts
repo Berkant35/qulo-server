@@ -2,6 +2,8 @@ import { supabase } from "../config/supabase.js";
 import { ORACLE_DEFAULT_ACCURACY } from "../constants/oracle.js";
 import { Errors } from "../utils/errors.js";
 import { assertUuid } from "../utils/validation.js";
+import { env } from "../config/env.js";
+import { isMatchMediaUrl } from "../utils/chat-media-url.js";
 import { diamondService } from "./diamond.service.js";
 import { exchangeService } from "./exchange.service.js";
 import { matchingService } from "./matching.service.js";
@@ -240,6 +242,12 @@ export class ChatQuestionService {
     data: CreateChatQuestionInput,
   ) {
     const match = await this.verifyMatchAccess(senderId, matchId);
+
+    // Ödül medyası yalnız bu eşleşmenin yükleme klasöründen (question-upload yanıtı): başka sohbetin dosyası
+    // ya da dış (IP toplayan) adres konamaz. Harcama/yazımdan ÖNCE.
+    if (data.reward_media_url && !isMatchMediaUrl(data.reward_media_url, match.id, env.SUPABASE_URL)) {
+      throw Errors.VALIDATION_ERROR({ reward_media_url: "must reference this match's chat-media storage" });
+    }
 
     // ── Chat lock check — cannot create question while another is locked ──
     const { data: lockedQ } = await supabase

@@ -12,6 +12,7 @@ import {
   type PushType,
 } from "../services/notification.service.js";
 import type { SupportedLocale } from "../constants/locales.js";
+import { chatMediaPublicPrefix } from "../utils/chat-media-url.js";
 
 class AdminService {
   async findByEmail(email: string) {
@@ -471,7 +472,7 @@ class AdminService {
     }
 
     // Medya URL'leri kullanıcı girdisinden gelir — sadece kendi storage'ımızı render et
-    const mediaPrefix = `${env.SUPABASE_URL}/storage/v1/object/public/chat-media/`;
+    const mediaPrefix = chatMediaPublicPrefix(env.SUPABASE_URL);
     const enriched = (messages ?? []).map((m: any) => ({
       ...m,
       sender: userMap.get(m.sender_id),

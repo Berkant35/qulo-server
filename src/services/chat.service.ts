@@ -7,21 +7,7 @@ import { env } from "../config/env.js";
 import { normalizeUploadedImage, NORMAL_GORSEL_MIME } from "../utils/image-normalize.js";
 import { DEGISMEZ_DOSYA_CACHE_CONTROL } from "../constants/storage.js";
 import { CHAT_MEDIA_BUCKET } from "../constants/chat-media.js";
-
-/**
- * `uploadMedia`'nin yazdigi dosya adi (`<zaman damgasi>.<uzanti>`): tek yol parcasi. Alt klasor, `..`,
- * `%` kodlamasi, sorgu dizesi ve parca (`#`) gecmez.
- */
-const MEDYA_DOSYA_ADI = /^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/;
-
-/**
- * Mesajdaki medya URL'si bu eslesmenin klasorunu gostermek zorunda: `chat-media/<matchId>/<dosya>`.
- * Yalniz bucket oneki yetmiyordu — herkese acik bucket'ta baska sohbetin dosyasi gonderilebiliyordu.
- */
-function eslesmeMedyasiMi(url: string, matchId: string): boolean {
-  const onek = `${env.SUPABASE_URL}/storage/v1/object/public/${CHAT_MEDIA_BUCKET}/${matchId}/`;
-  return url.startsWith(onek) && MEDYA_DOSYA_ADI.test(url.slice(onek.length));
-}
+import { isMatchMediaUrl } from "../utils/chat-media-url.js";
 
 interface Match {
   id: string;
@@ -117,7 +103,9 @@ export class ChatService {
     // Gorseller JPEG'e normalize edilir (bkz. utils/image-normalize); ses oldugu gibi yazilir.
     const ses = mimeType.startsWith("audio/");
     const govde = ses ? fileBuffer : await normalizeUploadedImage(fileBuffer, "chat");
-    const fileName = `${matchId}/${Date.now()}.${ses ? "m4a" : "jpg"}`;
+    // Yol DB'deki eslesme id'siyle: istekteki ham id buyuk harfli olabilir (uuid esitligi harfe duyarsiz),
+    // o zaman mesaj dogrulamasi ve hesap silmedeki klasor temizligi dosyayi bulamazdi.
+    const fileName = `${match.id}/${Date.now()}.${ses ? "m4a" : "jpg"}`;
 
     const { error: uploadError } = await supabase.storage
       .from(CHAT_MEDIA_BUCKET)
@@ -163,10 +151,10 @@ export class ChatService {
     }
 
     // Medya URL'si yalniz bu eslesmenin depo klasorunden (uploadMedia'nin yazdigi yol).
-    if (audioUrl && !eslesmeMedyasiMi(audioUrl, match.id)) {
+    if (audioUrl && !isMatchMediaUrl(audioUrl, match.id, env.SUPABASE_URL)) {
       throw Errors.VALIDATION_ERROR({ audio_url: "must reference this match's chat-media storage" });
     }
-    if (isImage && !eslesmeMedyasiMi(content, match.id)) {
+    if (isImage && !isMatchMediaUrl(content, match.id, env.SUPABASE_URL)) {
       throw Errors.VALIDATION_ERROR({ content: "image content must reference this match's chat-media storage" });
     }
 
