@@ -191,7 +191,8 @@ export class QuizService {
 
     // Banlı hedef de yok sayılır: Discover onu göstermez ama önceden yüklenmiş kart / bilinen UUID ile
     // quiz başlatılabiliyordu. Yanıt var olmayan hedefle aynı 404 (ban durumu sızmaz); süren oturum da
-    // devam ettirilmez. `is_banned` prod'da NOT NULL DEFAULT false.
+    // buradan devam ettirilmez. Sınır: cevaplama yolu (getActiveSession) hedef banını denetlemez; ban
+    // anında açık oturumları kapatmak ban.service işi (backlog). `is_banned` prod'da NOT NULL DEFAULT false.
     const { data: target, error: targetErr } = await supabase
       .from("users")
       .select("id, is_banned")
