@@ -6,6 +6,7 @@ import { assertUuid } from "../utils/validation.js";
 import { env } from "../config/env.js";
 import { normalizeUploadedImage, NORMAL_GORSEL_MIME } from "../utils/image-normalize.js";
 import { DEGISMEZ_DOSYA_CACHE_CONTROL } from "../constants/storage.js";
+import { CHAT_MEDIA_BUCKET } from "../constants/chat-media.js";
 
 /**
  * `uploadMedia`'nin yazdigi dosya adi (`<zaman damgasi>.<uzanti>`): tek yol parcasi. Alt klasor, `..`,
@@ -18,7 +19,7 @@ const MEDYA_DOSYA_ADI = /^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/;
  * Yalniz bucket oneki yetmiyordu — herkese acik bucket'ta baska sohbetin dosyasi gonderilebiliyordu.
  */
 function eslesmeMedyasiMi(url: string, matchId: string): boolean {
-  const onek = `${env.SUPABASE_URL}/storage/v1/object/public/chat-media/${matchId}/`;
+  const onek = `${env.SUPABASE_URL}/storage/v1/object/public/${CHAT_MEDIA_BUCKET}/${matchId}/`;
   return url.startsWith(onek) && MEDYA_DOSYA_ADI.test(url.slice(onek.length));
 }
 
@@ -119,7 +120,7 @@ export class ChatService {
     const fileName = `${matchId}/${Date.now()}.${ses ? "m4a" : "jpg"}`;
 
     const { error: uploadError } = await supabase.storage
-      .from("chat-media")
+      .from(CHAT_MEDIA_BUCKET)
       .upload(fileName, govde, {
         contentType: ses ? mimeType : NORMAL_GORSEL_MIME,
         cacheControl: DEGISMEZ_DOSYA_CACHE_CONTROL,
@@ -132,7 +133,7 @@ export class ChatService {
     }
 
     const { data: urlData } = supabase.storage
-      .from("chat-media")
+      .from(CHAT_MEDIA_BUCKET)
       .getPublicUrl(fileName);
 
     return { url: urlData.publicUrl };

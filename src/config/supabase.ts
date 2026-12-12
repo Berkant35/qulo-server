@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { env } from './env.js';
 import { IMAGE_MAX_BYTES, IMAGE_MIME_TYPES, QUESTION_MEDIA_BUCKET, VOICE_MIME_TYPES } from '../constants/question-media.js';
+import { CHAT_MEDIA_BUCKET, CHAT_MEDIA_MAX_BYTES, CHAT_MEDIA_MIME_TYPES } from '../constants/chat-media.js';
 
 export const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
 
@@ -15,11 +16,11 @@ export async function ensureStorageBuckets() {
       },
     },
     {
-      id: "chat-media",
+      id: CHAT_MEDIA_BUCKET,
       options: {
         public: true,
-        fileSizeLimit: 10 * 1024 * 1024,
-        allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "audio/mp4", "audio/m4a", "audio/mpeg", "audio/aac"],
+        fileSizeLimit: CHAT_MEDIA_MAX_BYTES,
+        allowedMimeTypes: [...CHAT_MEDIA_MIME_TYPES],
       },
     },
     {

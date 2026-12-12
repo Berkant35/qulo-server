@@ -35,23 +35,16 @@ import {
   getMediaStatusHandler,
 } from "../controllers/media.controller.js";
 import { respondMediaRequestSchema } from "../validators/media.validator.js";
+import { CHAT_MEDIA_MAX_BYTES, CHAT_MEDIA_MIME_TYPES } from "../constants/chat-media.js";
 
 const router = Router();
 
-const ALLOWED_CHAT_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "audio/mp4",
-  "audio/m4a",
-  "audio/aac",
-  "audio/mpeg",
-  "audio/mp3",
-]);
+// Tür listesi ve boyut bucket tanımıyla aynı kaynaktan: bucket'ın reddedeceği tür burada 400 alır.
+const ALLOWED_CHAT_MIME_TYPES = new Set(CHAT_MEDIA_MIME_TYPES);
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: CHAT_MEDIA_MAX_BYTES },
   fileFilter: (_req, file, cb) => {
     if (ALLOWED_CHAT_MIME_TYPES.has(file.mimetype)) {
       cb(null, true);
