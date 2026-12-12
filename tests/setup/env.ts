@@ -14,7 +14,7 @@
 const REQUIRED_TEST_ENV: Record<string, string> = {
   NODE_ENV: 'test',
   SUPABASE_URL: 'https://test.supabase.co',
-  SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
+  SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test-service-role-key', // bicim denetimi: config/supabase-key.ts
   JWT_ACCESS_SECRET: 'test-access-secret',
   JWT_REFRESH_SECRET: 'test-refresh-secret',
   ADMIN_SESSION_SECRET: 'test-admin-session-secret',

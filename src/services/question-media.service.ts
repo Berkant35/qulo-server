@@ -365,7 +365,8 @@ class QuestionMediaService {
       return urls;
     }
     for (const item of data) {
-      if (!item.error && item.path) urls.set(item.path, item.signedUrl);
+      // storage-js >= 2.120: `signedUrl` hatali ogede null olabilir (tipte de `string | null`).
+      if (!item.error && item.path && item.signedUrl) urls.set(item.path, item.signedUrl);
     }
     return urls;
   }

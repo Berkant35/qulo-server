@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
  * cron'lar degil, butun API duser (Railway'de cokme dongusu). `.env.example`'daki yorumlu
  * `# CRON_ENABLED=` satirini oldugu gibi acan gelistirici bos deger verir; bu "tanimsiz" olmali.
  */
-const ANAHTARLAR = ['CRON_ENABLED', 'RC_CONSUMABLE_WEBHOOK_CREDIT'] as const;
+const ANAHTARLAR = ['CRON_ENABLED', 'RC_CONSUMABLE_WEBHOOK_CREDIT', 'SUPABASE_SERVICE_ROLE_KEY'] as const;
 type Anahtar = (typeof ANAHTARLAR)[number];
 let onceki: Partial<Record<Anahtar, string | undefined>> = {};
 
@@ -70,5 +70,46 @@ describe('env.RC_CONSUMABLE_WEBHOOK_CREDIT', () => {
 
   it('anlamsiz deger hala reddedilir (sessizce yanlis yorumlanmaz)', async () => {
     await expect(yukle('evet', 'RC_CONSUMABLE_WEBHOOK_CREDIT')).rejects.toThrow('process.exit(1)');
+  });
+});
+
+/**
+ * Supabase sunucu anahtarı (2.2.2). Legacy `service_role` JWT'si 2026 sonuna dek çalışıyor; yerine yeni
+ * `sb_secret_…` anahtarı geçecek. Railway değişkeni değiştirilirken ikisi de kabul edilmeli. Yanlış anahtar
+ * (publishable / anon) açılışta reddedilir: o anahtarla sunucu RLS'e takılır ve sessizce boş veri okurdu.
+ * Ret = `process.exit(1)` → Railway healthcheck'i geçmez, ÖNCEKİ sürüm hizmete devam eder.
+ */
+const b64url = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const sahteJwt = (role: string) => `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ iss: 'supabase', role })}.imza`;
+
+describe('env.SUPABASE_SERVICE_ROLE_KEY', () => {
+  it('yeni sb_secret_ anahtarini kabul eder', async () => {
+    const { env, exit } = await yukle('sb_secret_abcDEF123_xyz', 'SUPABASE_SERVICE_ROLE_KEY');
+    expect(exit).not.toHaveBeenCalled();
+    expect(env.SUPABASE_SERVICE_ROLE_KEY).toBe('sb_secret_abcDEF123_xyz');
+  });
+
+  it('legacy service_role JWT anahtarini kabul eder (2026 sonuna dek gecerli)', async () => {
+    const jwt = sahteJwt('service_role');
+    const { env, exit } = await yukle(jwt, 'SUPABASE_SERVICE_ROLE_KEY');
+    expect(exit).not.toHaveBeenCalled();
+    expect(env.SUPABASE_SERVICE_ROLE_KEY).toBe(jwt);
+  });
+
+  it('panelden kopyalanan bas/son bosluk ve satir sonu kirpilir', async () => {
+    const { env } = await yukle('  sb_secret_abc123\n', 'SUPABASE_SERVICE_ROLE_KEY');
+    expect(env.SUPABASE_SERVICE_ROLE_KEY).toBe('sb_secret_abc123');
+  });
+
+  it.each([
+    ['bos', ''],
+    ['yalniz bosluk', '   '],
+    ['onek tek basina', 'sb_secret_'],
+    ['publishable anahtar (istemci anahtari)', 'sb_publishable_abc123'],
+    ['legacy anon JWT', sahteJwt('anon')],
+    ['JWT gibi gorunen bozuk deger', 'eyJ.bozuk.imza'],
+    ['tanimsiz bicim', 'test-service-role-key'],
+  ])('%s reddedilir (surec acilmaz)', async (_ad, deger) => {
+    await expect(yukle(deger, 'SUPABASE_SERVICE_ROLE_KEY')).rejects.toThrow('process.exit(1)');
   });
 });

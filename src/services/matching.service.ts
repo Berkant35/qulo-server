@@ -252,11 +252,19 @@ export class MatchingService {
     const excludeList = [...excludedIds].filter(isUuid).slice(0, MAX_EXCLUDE_IDS);
     const excludeFilter = `(${excludeList.join(",")})`;
 
-    let query = supabase
+    // Dislama zincirin BASINDA (filtreler AND, sira URL'i degistirmez): postgrest-js >= 2.120'de
+    // `.not(col, "is", null)` satir tipini daraltiyor; daraltilmis zincire sonradan `.not("id", "in")`
+    // eklemek TS2589 "excessively deep" veriyordu.
+    let candidateBase = supabase
       .from("users")
       .select(
         "id, name, bio, age, gender, city, lat, lng, photos, profile_completion, green_diamonds, like_received_count, times_shown_count, last_seen_at, boost_until, relationship_goal, is_seed_profile",
-      )
+      );
+    if (excludeList.length > 0) {
+      candidateBase = candidateBase.not("id", "in", excludeFilter);
+    }
+
+    let query = candidateBase
       .eq("is_deleted", false)
       .eq("is_banned", false)
       // email_verified filtresi YOK (2026-10-04): doğrulanmamış kullanıcı da havuzda görünür
@@ -277,10 +285,6 @@ export class MatchingService {
       .order("last_seen_at", { ascending: false, nullsFirst: false })
       .order("id", { ascending: true })
       .limit(CANDIDATE_FETCH_LIMIT);
-
-    if (excludeList.length > 0) {
-      query = query.not("id", "in", excludeFilter);
-    }
 
     // Seed profiller (`is_seed_profile`) HERKESE gorunur — soguk baslangic havuzu.
     // Diger test hesaplari (tester_*, magaza inceleme hesaplari) yalniz test admin'e.

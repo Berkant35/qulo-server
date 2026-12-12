@@ -309,7 +309,8 @@ async function soruGorselDurumu(yollar: string[]): Promise<{ soruda: Set<string>
     .from(QUESTION_MEDIA_BUCKET)
     .createSignedUrls(yollar, QUESTION_MEDIA_SIGNED_URL_TTL_SEC);
   if (imzaHatasi) console.warn("[photo-moderation] admin onizleme imzalanamadi:", imzaHatasi.message);
-  for (const item of imzali ?? []) if (!item.error && item.path) imzalar.set(item.path, item.signedUrl);
+  // storage-js >= 2.120: `signedUrl` hatali ogede null olabilir (tipte de `string | null`).
+  for (const item of imzali ?? []) if (!item.error && item.path && item.signedUrl) imzalar.set(item.path, item.signedUrl);
   return { soruda, imzalar };
 }
 

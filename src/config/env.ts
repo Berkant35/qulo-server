@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { z } from "zod";
+import { supabaseServerKeyProblem } from "./supabase-key.js";
 
 const envSchema = z.object({
   // Server
@@ -15,7 +16,18 @@ const envSchema = z.object({
 
   // Supabase
   SUPABASE_URL: z.string().url(),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+  /**
+   * Sunucu anahtarı: yeni `sb_secret_…` ya da legacy `service_role` JWT'si (2026 sonuna dek). İstemci
+   * anahtarı / tanımsız biçim açılışta reddedilir (bkz. config/supabase-key.ts).
+   */
+  SUPABASE_SERVICE_ROLE_KEY: z
+    .string()
+    .trim()
+    .min(1)
+    .superRefine((key, ctx) => {
+      const problem = supabaseServerKeyProblem(key);
+      if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+    }),
   /**
    * Realtime kullanıcı JWT'si imzalayıcısı (services/realtime-token.service.ts). İkisi de opsiyonel;
    * ikisi de boşsa POST /api/v1/realtime/token 503 döner. Tercih ES256 JWK'dır (projeye içe aktarılıp
