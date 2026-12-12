@@ -107,3 +107,40 @@ describe('startSession — gösterim kapısı', () => {
     expect(fake.table('quiz_sessions')).toHaveLength(1);
   });
 });
+
+/**
+ * Banlı hedef (backlog 2026-09). Discover banlıyı göstermez ama önceden yüklenmiş kart / bilinen UUID
+ * üzerinden quiz/start çağrılabiliyordu: hedef yalnız `is_deleted` ile doğrulanıyordu. Banlı hedef
+ * var olmayan hedefle AYNI 404'ü alır (ban durumu sızmaz), soruları okunmaz, oturum açılmaz/sürmez.
+ */
+describe('startSession — banlı hedef', () => {
+  const kullanicilar = (hedefBanli: boolean): Tables['users'] => [
+    { id: SOLVER, gender: 'MAN', gender_pref: 'MAN', purple_diamonds: 50, purple_paid: 0, green_diamonds: 0, is_deleted: false, is_banned: false, preferred_languages: ['tr'], locale: 'tr' },
+    { id: TARGET, gender: 'MAN', gender_pref: 'MAN', purple_diamonds: 0, purple_paid: 0, green_diamonds: 0, rainbow_diamonds: 0, is_deleted: false, is_banned: hedefBanli },
+  ];
+
+  it('banlı hedef: var olmayan hedefle aynı USER_NOT_FOUND 404, oturum açılmaz, sorular okunmaz', async () => {
+    const banli = await setup({ gate: false, over: { users: kullanicilar(true), discover_served: served() } });
+    const err = await banli.quizService.startSession(SOLVER, TARGET).catch((e) => e);
+    vi.resetModules();
+    const yok = await setup({ gate: false, over: { users: kullanicilar(false).slice(0, 1) } });
+    const yokErr = await yok.quizService.startSession(SOLVER, TARGET).catch((e) => e);
+
+    expect(err).toMatchObject({ code: 'USER_NOT_FOUND', statusCode: 404 });
+    expect([err.code, err.statusCode, err.message]).toEqual([yokErr.code, yokErr.statusCode, yokErr.message]);
+    expect(banli.fake.table('quiz_sessions')).toHaveLength(0);
+    expect(banli.fake.queries.filter((q) => q.table === 'questions')).toHaveLength(0);
+  });
+
+  it('ban öncesi açılmış, süresi dolmamış oturum devam ettirilmez (404)', async () => {
+    const canli = { id: 'qs1', solver_id: SOLVER, target_id: TARGET, status: 'IN_PROGRESS', current_q: 1, total_questions: 2, expires_at: new Date(Date.now() + 60_000).toISOString(), question_ids: [Q1, Q2], created_at: daysAgo(0) };
+    const { quizService } = await setup({ gate: false, over: { users: kullanicilar(true), quiz_sessions: [canli] } });
+    await expect(quizService.startSession(SOLVER, TARGET)).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
+  });
+
+  it('banlı olmayan hedef (kontrol): oturum açılır', async () => {
+    const { fake, quizService } = await setup({ gate: false, over: { users: kullanicilar(false) } });
+    await quizService.startSession(SOLVER, TARGET);
+    expect(fake.table('quiz_sessions')).toHaveLength(1);
+  });
+});

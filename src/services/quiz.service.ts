@@ -189,14 +189,17 @@ export class QuizService {
     // UUID'ye quiz başlatılamaz; var olmayan hedefle aynı 404. Her okuma/yazımdan ÖNCE.
     await servedGate.assertReachable(solverId, targetId);
 
+    // Banlı hedef de yok sayılır: Discover onu göstermez ama önceden yüklenmiş kart / bilinen UUID ile
+    // quiz başlatılabiliyordu. Yanıt var olmayan hedefle aynı 404 (ban durumu sızmaz); süren oturum da
+    // devam ettirilmez. `is_banned` prod'da NOT NULL DEFAULT false.
     const { data: target, error: targetErr } = await supabase
       .from("users")
-      .select("id")
+      .select("id, is_banned")
       .eq("id", targetId)
       .eq("is_deleted", false)
       .maybeSingle();
     if (targetErr) throw Errors.SERVER_ERROR();
-    if (!target) throw Errors.USER_NOT_FOUND();
+    if (!target || target.is_banned === true) throw Errors.USER_NOT_FOUND();
 
     // Karşılıklı eşleşme (anahtar açıkken) — swipe guard'ıyla aynı kural.
     await pairCompatibilityService.assertCompatible(solverId, targetId);
