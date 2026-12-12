@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createFakeSupabase } from "../helpers/fake-supabase.js";
 
 interface MockOwner {
   id: string;
@@ -17,20 +18,8 @@ function mockDeps(opts: { owner: MockOwner | null; sendThrow?: boolean; emailedR
   const createTokenMock = vi.fn().mockResolvedValue("test-token-abc");
   const issuedSinceMock = vi.fn().mockResolvedValue(opts.emailedRecently ?? false);
 
-  vi.doMock("../../src/config/supabase.js", () => ({
-    supabase: {
-      from: () => ({
-        select: () => ({
-          eq: () => ({
-            single: async () => ({
-              data: opts.owner,
-              error: opts.owner ? null : { code: "PGRST116" },
-            }),
-          }),
-        }),
-      }),
-    },
-  }));
+  const fake = createFakeSupabase({ users: opts.owner ? [{ is_deleted: false, ...opts.owner }] : [] });
+  vi.doMock("../../src/config/supabase.js", () => ({ supabase: fake.client }));
   vi.doMock("../../src/services/email-unsubscribe-token.service.js", () => ({
     emailUnsubscribeTokenService: { create: createTokenMock, sentWithinDailyWindow: issuedSinceMock },
   }));
@@ -127,6 +116,18 @@ describe("matchEmailService.sendMatchEmail", () => {
     expect(arg.to).toBe("test@example.com");
     expect(arg.subject).toMatch(/Quelqu'un a résolu/);
     expect(arg.html).toContain("test-token-abc");
+  });
+
+  it("CTA Eslesmeler sekmesine gider (WEB_URL/matches, universal/app link) — ana sayfaya degil", async () => {
+    const { sendMock } = mockDeps({ owner: INACTIVE_OWNER() });
+    const { matchEmailService } = await import("../../src/services/match-email.service.js");
+    await matchEmailService.sendMatchEmail("u1");
+
+    const arg = sendMock.mock.calls[0][0];
+    expect(arg.html).toContain('href="https://quloapp.com/matches"');
+    expect(arg.text).toContain("https://quloapp.com/matches");
+    // Ana sayfaya giden eski CTA kalmadi (negatif): kok URL yalniz /matches ile birlikte geciyor.
+    expect(arg.html).not.toMatch(/href="https:\/\/quloapp\.com\/?"/);
   });
 
   it("treats NULL last_active_at as inactive (sends)", async () => {

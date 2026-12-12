@@ -62,8 +62,10 @@ class MatchEmailService {
       // 4) Unsubscribe token (idempotent per match notification — fresh token each send)
       const token = await emailUnsubscribeTokenService.create(o.id, "match_new");
 
-      // 5) URLs — CTA → public web site, unsubscribe → API
-      const ctaUrl = env.WEB_URL;
+      // 5) URLs — CTA → Eslesmeler (universal/app link: uygulama kuruluysa sekme acilir). Uygulamasiz /
+      // masaustu acilista web'in `/matches` → `/go/app` yonlendirmesi gerekir (2.2.2 B4, web/netlify.toml);
+      // o yayinlanmadan bu CTA web'de 404 verir. unsubscribe → API. `new URL` WEB_URL'deki son `/`'i tolere eder.
+      const ctaUrl = new URL("/matches", env.WEB_URL).toString();
       const apiBaseUrl = env.API_BASE_URL;
 
       // 6) Render

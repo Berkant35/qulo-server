@@ -171,7 +171,8 @@ describe("kullanici e-postalari (gercek gonderici + mock gmail)", () => {
         expect(html).toContain(escapeHtml(tpl.preheader));
         expect(html).toContain(escapeHtml(tpl.why));
         const links = hrefs(html);
-        expect(links).toContain("https://quloapp.com");
+        // CTA Eslesmeler sekmesi (2.2.2 B5): universal/app link; ana sayfa degil.
+        expect(links).toContain("https://quloapp.com/matches");
         expect(links).toContain("https://api.test/unsubscribe?token=utok");
         // derin baglanti yalniz quloapp.com; geri kalani yalniz unsubscribe API'si
         expect(links.filter((l) => new URL(l).hostname === "quloapp.com").length).toBe(1);
